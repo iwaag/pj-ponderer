@@ -1,8 +1,9 @@
 // tools/guild — the guild intake's gate for new projects (agguild p2).
 // A new project for a guild request is created only after the site's owner approved that exact proposal:
 // the proposal's id is derived from proposal.json's bytes, the owner's answer must say "approve <id>" in the
-// person's own name (not an agent's, not relayed through a delegation), and only then is the run's `create`
-// node (a delegate node to summoner/create) dispatched — by this tool, never by hand.
+// person's own name (not an agent's, not relayed through a delegation), and only then does this tool add the
+// `create` node (a delegate node to summoner/create) to the run and dispatch it — never by hand. The workflow
+// itself names no creation target, so it is ready on a site whose summoner has no `create` workflow.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,8 +17,9 @@ ask <run> <node> --to <person>    ask the owner to approve that proposal: wfe ru
 check <run>                       exit 0 only when the latest answer to that question is "approve <id>",
                                   given by a person (not an agent, not through a delegation), and the
                                   proposal is unchanged since it was asked; prints the decision
-create <run>                      check, then dispatch the run's "create" node to summoner/create with the
-                                  approved proposal (wfe delegate request <run> create)
+create <run>                      check, then (while "propose" runs) add the node "create" (delegate to
+                                  summoner/create) after "propose", completing "propose" in the same
+                                  revision, start it and dispatch the approved proposal to it
 
 <run> is guild-intake/<run-id>. Run inside the run's attempt (its working copy). The runs folder is
 $GUILD_RUNS_DIR, by default the project's own devdocs/ + runs layout.`
@@ -82,6 +84,19 @@ if (cmd === 'check' || cmd === 'create') {
     '',
     'Use exactly this id and intent; do not ask again about them (the owner decided). Record how to ask the new project for work. No braindump is required.',
   ].join('\n'))
+  const show = JSON.parse(execFileSync(wfe, ['run', 'show', run, '--json'], { encoding: 'utf8', maxBuffer: 64 << 20 }))
+  const def = structuredClone(show.revisions.at(-1).workflow)
+  if (!def.nodes.create) {
+    def.nodes.create = { type: 'delegate', name: 'Create the approved project', guide: 'agent/guild-intake/propose.md',
+      description: `Added by tools/guild after the owner approved ${id}: summoner creates the project; take up its result and judge it.`,
+      project: 'summoner', workflow: 'create', accepts: 'parent' }
+    const after = (def.edges ?? []).filter((e: any) => e.from === 'propose').map((e: any) => e.to)
+    def.edges = [...(def.edges ?? []).filter((e: any) => e.from !== 'propose'), { from: 'propose', to: 'create' }, ...after.map((to: string) => ({ from: 'create', to }))]
+    const file = join(folder, 'create-definition.json')
+    writeFileSync(file, JSON.stringify(def, null, 1))
+    execFileSync(wfe, ['run', 'adjust', run, '--definition', file, '--reason', `the owner approved ${id} (${d.why}): add the create node`, '--completing', 'propose', '--outcome', `${id} approved by ${d.by}`], { stdio: 'inherit' })
+    execFileSync(wfe, ['run', 'start', run, 'create'], { stdio: 'inherit' })
+  }
   execFileSync(wfe, ['delegate', 'request', run, 'create', '--request', req], { stdio: 'inherit' })
   process.exit(0)
 }

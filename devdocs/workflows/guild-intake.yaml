@@ -37,16 +37,8 @@ nodes:
     type: do
     guide: agent/guild-intake/propose.md
     name: Propose a new project
-    description: Only on the new-project route (dropped otherwise). Write proposal.json and ask the owner to approve it with tools/guild ask; wait. A decline ends this branch with the explanation as the result.
+    description: Only on the new-project route (dropped otherwise). Write proposal.json and ask the owner to approve it with tools/guild ask; wait. On approval tools/guild create adds and dispatches the create node (summoner/create); a decline ends this branch with the explanation as the result.
     repositories: [project]
-  create:
-    type: delegate
-    guide: agent/guild-intake/propose.md
-    name: Create the approved project
-    description: Only on the new-project route, after the owner approved the proposal. Dispatched only by tools/guild create, which checks the approval; take up summoner's result and judge it.
-    project: summoner
-    workflow: create
-    accepts: parent
   deliver:
     type: do
     guide: agent/guild-intake/deliver.md
@@ -55,5 +47,4 @@ nodes:
     repositories: [project]
 edges:
   - {from: triage, to: propose}
-  - {from: propose, to: create}
-  - {from: create, to: deliver}
+  - {from: propose, to: deliver}

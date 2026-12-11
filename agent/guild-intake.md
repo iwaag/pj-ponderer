@@ -22,7 +22,7 @@ proposed.
 ## Nodes and their guides
 
 `triage` chooses the route (agent/guild-intake/triage.md); a `work` node you add dispatches to a workflow
-(agent/guild-intake/work.md); `propose` and `create` are the new-project route (agent/guild-intake/propose.md);
+(agent/guild-intake/work.md); `propose` (and the `create` node `tools/guild` adds after the owner's approval) are the new-project route (agent/guild-intake/propose.md);
 `deliver` writes the result (agent/guild-intake/deliver.md). Each node's guide is given when it starts.
 
 Before dispatching anything again (after an interruption or a retry), read `wfe delegate list <run>`: a child
