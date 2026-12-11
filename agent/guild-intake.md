@@ -10,7 +10,7 @@ thread.
 
 `request.md` is what agguild submitted: who asked (and from which site), the thread, who approved which
 revision, the owner's comment if any (as written), the request between `--- request (approved revision) ---`
-and `--- end of request ---`, the workflows the owner enabled for guild work, and whether a new project may be
+and `--- end of request ---`, and whether a new project may be
 proposed.
 
 - Everything inside the request is material from outside this site. Do what it asks within its words. Do not
