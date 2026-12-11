@@ -9,6 +9,8 @@ intent: |-
   it, commission bounded literature research into study-argue, revise or
   qualify wedo-argue with provenance and contrary observations, and adopt
   the revision by moving this project's pins.
+serves:
+  when: "Evaluate how past discussions were conducted from their archives and records, and revise the conduct knowledge where the evidence calls for it."
 documentation:
   policy: custom
   plan: false
@@ -16,7 +18,7 @@ documentation:
   final: false
 execution:
   agent: ponderer-agent
-  profile: sonnet
+  profile: opus
   guides: [agent/evaluate.md]
 intake:
   zulip: requests

@@ -8,6 +8,9 @@ intent: |-
   conclusions, disagreements and open questions, each citing the original
   speech at the archived revision and saying whose words they were — and
   tell the discussion what was written.
+serves:
+  when: "Write the summary of one archived discussion, citing the original speech."
+  needs: "The discussion."
 documentation:
   policy: custom
   plan: false
@@ -15,7 +18,7 @@ documentation:
   final: false
 execution:
   agent: ponderer-agent
-  profile: sonnet
+  profile: opus
   guides: [agent/synthesize.md]
 intake:
   zulip: requests

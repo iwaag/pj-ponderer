@@ -1,0 +1,42 @@
+# Workflow definition (ag.workflow.v2). Edit here or in the workflow editor.
+schema: ag.workflow.v2
+id: long-task
+name: Long task
+intent: |-
+  Carry one wish of a person from their own words to results, across as many pieces of work,
+  projects and changes of direction as it takes, without the person standing by: record how the
+  wish is read, propose the first useful piece of work and what decision its result informs,
+  hand the actionable portion of the plan to signaller, answer the working projects' routine
+  questions, and revise, continue or end the plan from each result. This run and its revisions
+  are the plan of record; the person can leave and return to one view that says what was
+  learned, why the plan changed, what happens next and whether a decision is theirs.
+serves:
+  when: "A wish that takes more than one piece of work, more than one project, or longer than a sitting, or whose size and aim are still open (\"run 100 improvement runs\", \"start 50 research projects\"): ponderer works out what is wanted, proposes a first useful piece, has it scheduled and carries the plan through its results and changes of direction."
+  not: "One short request that a single project's workflow serves: ask that workflow directly (wfe workflows <project>); it starts at once as before. A discussion to be conducted in a room: conduct. Starting a long task from a conversation (manifest, acceptance, registering a recurring task with signaller): launch. A question about past discussions: ponderer's conversation."
+  needs: "The wish in the person's own words. Counts, scope and schedule need not be decided: they are worked out here."
+documentation:
+  policy: custom
+  plan: false
+  reports: false
+  final: true
+execution:
+  agent: ponderer-agent
+  profile: opus
+  guides: [agent/long-task.md]
+intake:
+  requests: true
+repositories:
+  project: {path: ., access: editable}
+nodes:
+  understand:
+    type: talk
+    name: Understand the wish
+    description: Read the wish as it was said (request.md, kept as it is) and record how you read it — the objective you propose, the first useful result, who can produce it and what decision that result informs. Ask the person only when different readings would materially change the work (wfe run ask); otherwise say your reading in the outcome and go on.
+    repositories: []
+  plan:
+    type: do
+    name: Plan the first useful piece
+    description: Write the plan document for the first actionable piece (plan/1.json in the run folder), choose its recipient from what the projects' workflows serve (wfe workflows <project>), and hand it over (tools/schedule hand-over). Later possibilities stay proposals. The outcome names the view's link.
+    repositories: [project]
+edges:
+  - {from: understand, to: plan}

@@ -1,0 +1,59 @@
+# Workflow definition (ag.workflow.v2). Edit here or in the workflow editor.
+schema: ag.workflow.v2
+id: launch
+name: Launch a long task
+intent: |-
+  Take a person's wish in a conversation to a long task that runs and that the owner sees on the
+  long-task dashboard, through steps each of which is a node: read the wish and decide its form
+  (recurring cycles or one plan run), draft the manifest, have the person accept it and say start,
+  register the task with signaller (or request the one long-task run), and confirm it is listed.
+  A step not taken is an unfinished node here, never an absence nobody notices
+  (workflow/new_long_task p1: a start once left only a one-off run and no recurring task).
+serves:
+  when: "A wish in a conversation is to become a long task (said outright, or the person agreed to make one): from the wish to the manifest, its acceptance, the start, and the task registered and visible on the dashboard. conduct delegates it."
+  not: "Carrying one plan through its results: long-task (which this requests, or signaller requests per cycle). A single request one project's workflow serves: that workflow."
+  needs: "The wish in the person's own words, the conversation and the message it was said in; an accepted manifest when one already exists for it."
+documentation:
+  policy: custom
+  plan: false
+  reports: false
+  final: false
+execution:
+  agent: ponderer-agent
+  profile: opus
+  guides: [agent/launch.md, agent/manifest.md]
+intake:
+  requests: true
+repositories:
+  project: {path: ., access: editable}
+nodes:
+  wish:
+    type: talk
+    name: Read the wish and its form
+    description: Read the wish as said. Decide the form — recurring (cycles until ended; the default for "keep experimenting / improving") or one-off (one plan run) — the project, a task id and a short Japanese name, and the pace. Record it as a braindump when the person asked for one. Ask only when the reading changes the work (agent/launch.md).
+    repositories: []
+  draft:
+    type: do
+    name: Draft the manifest
+    description: wfe manifest new --conversation <room> --wish <message> (agent/manifest.md, Drafting); the outcome names the page. When the request names an accepted manifest for this task, say so and draft nothing.
+    repositories: []
+  agree:
+    type: talk
+    name: Acceptance and the word to start
+    description: Ask the person (wfe run ask; it reaches the room through the conductor) to accept the manifest on its page and say when to start. Revise on their words with wfe manifest propose. Done only when wfe manifest show has an accepted version and the person's start word is recorded with its pace.
+    repositories: []
+  register:
+    type: do
+    name: Register the task
+    description: Recurring — tools/schedule recurring-create --id … --name … --manifest <id>@v<N> --person … --start. One-off — wfe request long-task --workspace ponderer --manifest <id>@v<N>. The outcome names what was created.
+    repositories: [project]
+  confirm:
+    type: do
+    name: Confirm it is visible
+    description: Recurring — tools/schedule recurring-show <id> must succeed (listed, not ended, the manifest pin). One-off — the run exists and is queued or running. The outcome gives the person the dashboard link and the task page (or run view) in Japanese.
+    repositories: [project]
+edges:
+  - {from: wish, to: draft}
+  - {from: draft, to: agree}
+  - {from: agree, to: register}
+  - {from: register, to: confirm}

@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""ponderer's side of a long task's schedule (agent/long-task.md).
+
+  tools/schedule hand-over <plan.json> [--run long-task/run-001] [--dry-run]
+      Make the run's graph match the plan (one `wfe run adjust` revision: a delegate node per
+      new request action, nodes of actions the plan no longer lists removed unless already
+      requested), put each new node in wait on signaller, and hand the actionable portion of
+      the plan to signaller's schedule service under the revision in force. In the same revision,
+      the run's `repent` node (from the template of the run's node catalog) is added after `plan`
+      and after every delegate node, so it runs once every requested piece is judged.
+  tools/schedule show [--run …]     what signaller holds: actions, deliveries, who owes what
+  tools/schedule url [--run …]      the task's view (the link the person returns to)
+  tools/schedule cycle-end --task <id> --cycle <n> --outcome <text> --artifact <link> [--artifact <link>…]
+        [--title <short title of what it achieved>] [--artifact-title <name of the artifact link>]
+        (--next continue (--in 10m | --at <ISO time> | --event <name> | --when-free) | --next await --decision <text> --who <person>
+         | --next finish --reason <text>) [--question <open question>] [--run …] [--dry-run]
+      --when-free: the next cycle is claimed as soon as a worker is free (available, accepting, no open
+      attempt) beyond the work still waiting for one; warden admits it like any request (signaller README);
+      --in, --at, --event and --when-free are exclusive.
+      --dry-run prints the hand-over without writing or posting it.
+      The hand-over of one cycle of a recurring task (agent/long-task.md, *A cycle of a recurring task*):
+      written to handover.json in the run folder and posted to signaller. signaller settles it once this
+      run has completed, then applies the proposed next step (unless the owner paused or ended the task).
+
+  tools/schedule recurring-create --id <task id> --title <English title> --name <short Japanese name>
+        --objective <text> --manifest <id>@v<N> --person <person> [--label <note>] [--start] [--dry-run]
+      Create a recurring task at signaller (one ponderer/long-task run per cycle, under the manifest pin),
+      give it its display name for the owner's dashboard and, with --start, turn it on (its first cycle is
+      claimed at once). The step `register` of ponderer/launch (agent/launch.md).
+  tools/schedule recurring-show <task id> [--json]
+      The task as signaller lists it: state, display name, manifest pin, what it waits for, its page and the
+      owner's dashboard. Fails when the task is not listed or has ended (`confirm` of ponderer/launch).
+
+The plan document is described in pj-signaller src/schedule/README.md. An action may carry
+`awaits` (a report the next decision depends on, its producer and the time signaller looks again:
+[{"event": "early-finding", "check": {"in": "5m", "from": "start"}, "for": "<action>", "why": "…"}])
+and `can_wait` ({"why": …, "resume": …}: this piece may wait for shorter work; warden reads it). `run` and `revision`
+are filled in here. Stdlib only; uses `wfe` and the core's HTTP API (AGDEV_CORE_URL)."""
+import json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+
+PROJECT = "ponderer"
+CORE = (os.environ.get("AGDEV_CORE_URL") or "http://127.0.0.1:8093/wfe").rstrip("/")
+
+
+def die(msg):
+    sys.exit(f"tools/schedule: {msg}")
+
+
+def http(method, url, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode(errors="replace")
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, {"error": raw[:500]}
+    except (urllib.error.URLError, OSError) as e:
+        die(f"{method} {url}: {e}")
+
+
+def wfe(*args, check=True):
+    p = subprocess.run(["wfe", *args], capture_output=True, text=True)
+    if check and p.returncode != 0:
+        die(f"wfe {' '.join(args[:4])} …\n{(p.stderr or p.stdout).strip()}")
+    return p
+
+
+def service_url():
+    if os.environ.get("SIGNALLER_URL"):
+        return os.environ["SIGNALLER_URL"].rstrip("/")
+    p = wfe("services", "--json", check=False)
+    try:
+        for s in json.loads(p.stdout).get("services", []):
+            if s.get("project") == "signaller" and s.get("service") == "schedule" and s.get("url"):
+                return s["url"].rstrip("/")
+    except ValueError:
+        pass
+    die("signaller's schedule service is not listed by `wfe services` (is signaller/schedule running?)")
+
+
+def run_ref(argv):
+    if "--run" in argv:
+        ref = argv[argv.index("--run") + 1]
+    else:
+        m = re.search(r"/\.agdev/runs/([^/]+)/(run-[0-9]+)", os.environ.get("AGDEV_WORKSPACE") or os.getcwd())
+        if not m:
+            die("which run? pass --run <workflow>/<run-id>")
+        ref = f"{m.group(1)}/{m.group(2)}"
+    wf, run = ref.split("/")[-2:]
+    return wf, run
+
+
+def read_run(wf, run):
+    q = urllib.parse.quote
+    st, v = http("GET", f"{CORE}/api/workspaces/{PROJECT}/runs/{q(wf)}/{q(run)}")
+    if st != 200 or not v.get("record"):
+        die(f"run {wf}/{run} cannot be read from WFE: {v.get('error') or st}")
+    rec = v["record"]
+    revs = v.get("revisions") or []
+    workflow = revs[-1]["workflow"] if revs else v["bundle"][wf]["workflow"]
+    recrevs = rec["definition"].get("revisions") or []
+    return rec, workflow, (recrevs[-1]["revision"] if recrevs else "r1")
+
+
+def hand_over(argv):
+    files = [a for a in argv if not a.startswith("--") and (argv.index(a) == 0 or argv[argv.index(a) - 1] != "--run")]
+    if not files:
+        die("hand-over <plan.json>")
+    dry = "--dry-run" in argv
+    wf, run = run_ref(argv)
+    run_key = f"{PROJECT}/{wf}/{run}"
+    try:
+        doc = json.load(open(files[0]))
+    except (OSError, ValueError) as e:
+        die(f"{files[0]}: {e}")
+    doc["run"] = run_key
+    base = service_url()
+    rec, workflow, rev = read_run(wf, run)
+    st, held = http("GET", f"{base}/api/tasks/{run_key}")
+    held_actions = {a["id"]: a for a in held.get("actions", [])} if st == 200 else {}
+    actions = doc.get("actions", [])
+    listed = {a.get("id") for a in actions}
+    nodes, edges = workflow["nodes"], workflow.get("edges", [])
+    added, removed = [], []
+    for a in actions:
+        if a.get("kind", "request") != "request":
+            continue
+        node = a.setdefault("node", a["id"])
+        if node in nodes:
+            continue
+        if "/" not in str(a.get("recipient", "")):
+            die(f"action {a.get('id')}: recipient is <project>/<workflow>, chosen from what the workflows serve (wfe workflows <project>)")
+        project, target = a["recipient"].split("/", 1)
+        nodes[node] = {"type": "delegate", "name": a.get("name") or a["id"].replace("-", " ").capitalize(),
+                       "description": (a.get("summary") or a.get("expects") or "Project work of the plan, released by signaller when its signal is due.")[:600],
+                       "project": project, "workflow": target, "accepts": a.get("accepts", "parent")}
+        added.append(node)
+    for aid, h in held_actions.items():      # pending actions the plan left: their nodes leave the graph, and no run is ever made for them
+        node = h.get("node")
+        if aid not in listed and h["state"] == "scheduled" and node in nodes and rec["nodes"].get(node, {}).get("state") in ("pending", "waiting", "running") \
+                and not any(d.get("node") == node for d in (rec.get("delegations") or {}).values()):
+            del nodes[node]
+            workflow["edges"] = edges = [e for e in edges if e.get("from") != node and e.get("to") != node]
+            removed.append(node)
+    linked = repent(wf, run, rec, nodes, workflow, added)
+    edges = workflow.get("edges", [])
+    dec = doc.get("decision") or {}
+    reason = f"{dec.get('text', '').strip()} — because {dec.get('reason', '').strip()}"
+    print(f"run {run_key} at {rev}; graph: +{added or '—'} −{removed or '—'}")
+    if added or removed or linked:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(workflow, f, ensure_ascii=False, indent=1)
+        p = wfe("run", "adjust", f"{wf}/{run}", "--definition", f.name, "--reason", reason, "--expect-revision", rev, *(["--dry-run"] if dry else []))
+        os.unlink(f.name)
+        print(p.stdout.strip())
+        if dry:
+            return
+        rec, workflow, rev = read_run(wf, run)
+    elif dry:
+        print("no graph change; the plan would be handed over as an amendment of", rev)
+        return
+    doc["revision"] = rev
+    view = f"service:signaller/schedule/task/{run_key}"
+    for a in actions:                        # each node not yet requested waits on signaller: the run can rest
+        if a.get("kind", "request") != "request":
+            continue
+        node, state = a["node"], rec["nodes"].get(a["node"], {}).get("state")
+        trig = a.get("trigger") or {"now": True}
+        when = trig.get("at") or (f"in {trig['in']}" if "in" in trig else f"event {trig['event']}" if "event" in trig else "at once")
+        if state == "pending":
+            wfe("run", "start", f"{wf}/{run}", node)
+            state = "running"
+        if state == "running" and not any(d.get("node") == node for d in (rec.get("delegations") or {}).values()):
+            wfe("run", "wait", f"{wf}/{run}", node, "--reason", f"scheduled: signaller requests it from {a.get('recipient')} when its signal is due ({when}{', after ' + ', '.join(a['after']) if a.get('after') else ''})",
+                "--holder", "signaller", "--external", view)
+            print(f"node {node}: waiting on signaller ({when})")
+    st, out = http("POST", f"{base}/api/plans", doc)
+    if st != 200:
+        die(f"signaller refused the plan ({st}): {out.get('error')}\nThe run is at {rev}; correct the plan and hand it over again (the graph needs no second change).")
+    for k in ("scheduled", "updated", "kept", "superseded", "in_flight", "warnings"):
+        if out.get(k):
+            print(f"{k}: {json.dumps(out[k], ensure_ascii=False)}")
+    for a in out.get("actions", []):
+        print(f"  {a['id']}: {a['state']}" + (f", due {a['due']}" if a.get("due") else ""))
+    print(f"handed over as plan {rev}. View: {out['view']}")
+
+
+def repent(wf, run, rec, nodes, workflow, added):
+    """The run's repent node (agent/long-task.md): made from the template `repent` of the run's catalog
+    snapshot, as `wfe nodes instantiate --run` makes it, after `plan` and after every delegate node, so it
+    runs when every requested piece is judged and before the final report. One pending repent node at a
+    time; a second (repent-2) only when the first has started and the plan adds work. Returns the edges
+    added (and the node, when one is made: it is in `added`)."""
+    edges = workflow.setdefault("edges", [])
+    mine = [n for n, v in nodes.items() if (v.get("template") or {}).get("id") == "repent"]
+    pending = [n for n in mine if rec["nodes"].get(n, {}).get("state", "pending") == "pending"]
+    delegates = [n for n, v in nodes.items() if v.get("type") == "delegate"]
+    if not delegates:
+        return []
+    if pending:
+        target = pending[0]
+    elif mine and not added:
+        return []                              # repent has run and the plan adds no work
+    else:
+        p = wfe("run", "nodes", f"{wf}/{run}", "--json", check=False)
+        try:
+            tpl = next((t for t in json.loads(p.stdout)["snapshot"]["templates"] if t.get("id") == "repent"), None)
+        except (ValueError, KeyError, TypeError):
+            tpl = None
+        if not tpl:
+            print("repent: the run's node catalog has no template repent; no repent node is added")
+            return []
+        target, i = "repent", 1
+        while target in nodes:
+            i += 1
+            target = f"repent-{i}"
+        binds = [b for b in ("project", "wedo-orchestrate") if b in (workflow.get("repositories") or {})]
+        nodes[target] = {"type": tpl["type"], "name": tpl["name"] if i == 1 else f"{tpl['name']} {i}",
+                         **({"appearance": tpl["appearance"]} if tpl.get("appearance") else {}),
+                         "description": tpl["description"],
+                         **({"expectations": tpl["expectations"]} if tpl.get("expectations") else {}),
+                         **({"guide": tpl["guide"]} if tpl.get("guide") else {}),
+                         "repositories": binds,
+                         "template": {"id": "repent", "revision": tpl["revision"], "expectation": tpl.get("expectation", "")}}
+        added.append(target)
+    linked = []
+    for src in (["plan"] if "plan" in nodes else []) + delegates:
+        if not any(e.get("from") == src and e.get("to") == target for e in edges):
+            edges.append({"from": src, "to": target})
+            linked.append(f"{src}→{target}")
+    if linked:
+        print(f"repent: {target} after {', '.join(l.split('→')[0] for l in linked)}")
+    return linked
+
+
+def show(argv):
+    wf, run = run_ref(argv)
+    st, t = http("GET", f"{service_url()}/api/tasks/{PROJECT}/{wf}/{run}")
+    if st != 200:
+        die(t.get("error") or str(st))
+    if "--json" in argv:
+        print(json.dumps(t, ensure_ascii=False, indent=1))
+        return
+    print(f"{t['run']}: {t['status']}, plan {t['revision']} (WFE: {json.dumps(t.get('wfe'))})\nobjective: {t.get('objective')}\nnext: {(t.get('next') or {}).get('text')}")
+    for a in t["actions"]:
+        c = a.get("child") or {}
+        print(f"- {a['id']} [{a['state']}{'' if a['current'] else ', from ' + a['revision']}] → {a['recipient']}; intended {a.get('intended') or a['trigger']}; requested {a.get('delivered_at') or '—'}"
+              + (f"; run {c.get('run')} ({a.get('child_status') or c.get('execution')})" if c else "") + (f"; delegation {a['delegation']} {a.get('delegation_state')}" if a.get("delegation") else "")
+              + (f"; note: {a['note']}" if a.get("note") else "") + (f"; superseded by {a['superseded']['by']}: {a['superseded']['reason']}" if a.get("superseded") else ""))
+        for c in a.get("checks") or []:
+            print(f"    awaits {c['name']} from {c['producer']} [{c['state']}]" + (f"; next check {c['next_check']}" if c.get("next_check") else "") + (f"; checks run {c['n']}" if c.get("n") else "")
+                  + (f"; next owner {c['owner']}" if c.get("owner") else "") + (f"; {c['finding']}" if c.get("finding") else "") + (f"; closed: {c['closed']['reason']}" if c.get("closed") else ""))
+    for w in t.get("waits") or []:
+        print(f"waits: {w['expected']} — last fact: {w.get('last_fact')}; next owner: {w.get('owner')}; looked at again: {w.get('check_at') or w.get('check_rule')}")
+    for o in t.get("owes", []):
+        print(f"owes: {o['who']} — {o['what']}")
+    print(f"view: {t['view']}")
+
+
+def opt(argv, k, many=False):
+    vals = [argv[i + 1] for i, a in enumerate(argv) if a == k and i + 1 < len(argv)]
+    return vals if many else (vals[-1] if vals else None)
+
+
+def cycle_end(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.split("  tools/schedule cycle-end", 1)[1].split("\n\n", 1)[0].join(("  tools/schedule cycle-end", "")))
+        return
+    task, cycle, outcome = opt(argv, "--task"), opt(argv, "--cycle"), opt(argv, "--outcome")
+    arts, act = opt(argv, "--artifact", many=True), opt(argv, "--next")
+    if not task or not cycle or not outcome or not arts or act not in ("continue", "await", "finish"):
+        die("cycle-end --task <id> --cycle <n> --outcome <text> --artifact <link> --next continue|await|finish … (see --help)")
+    nx = {"action": act}
+    for k in ("in", "at", "event", "decision", "who", "reason", "why"):
+        if opt(argv, f"--{k}"):
+            nx[k] = opt(argv, f"--{k}")
+    if "--when-free" in argv:
+        nx["when"] = "free"
+    if sum(k in nx for k in ("in", "at", "event", "when")) > 1:
+        die("cycle-end: --in, --at, --event and --when-free are exclusive")
+    if "when" in nx and act != "continue":
+        die("cycle-end: --when-free belongs to --next continue")
+    wf, run = run_ref(argv)
+    doc = {"task": task, "cycle": int(cycle), "run": f"{PROJECT}/{wf}/{run}", "outcome": outcome, "artifact": arts[0] if len(arts) == 1 else arts,
+           "next": nx, "open_question": opt(argv, "--question"), "by": "ponderer",
+           "title": opt(argv, "--title"), "artifact_title": opt(argv, "--artifact-title")}
+    if "--dry-run" in argv:
+        print(json.dumps(doc, ensure_ascii=False, indent=1))
+        return
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or os.getcwd()
+    folder = os.path.join(top, "devdocs", "runs", wf, run)
+    if os.path.isdir(folder):                 # the fallback signaller reads if the post below is lost
+        with open(os.path.join(folder, "handover.json"), "w") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=1)
+        print(f"wrote {os.path.relpath(os.path.join(folder, 'handover.json'))}")
+    st, out = http("POST", f"{service_url()}/api/recurring/{urllib.parse.quote(task)}/cycles/{int(cycle)}/handover", doc)
+    if st != 200:
+        die(f"signaller refused the hand-over ({st}): {out.get('error')}")
+    print(f"handed over cycle {cycle} of {task}: next {nx['action']}. {out.get('note', '')}\nTask page: {service_url()}/recurring/{task}")
+
+
+def dashboard_url():
+    core = re.sub(r"/wfe$", "", CORE)
+    return f"{core}/hangout/?cluster"
+
+
+def recurring_create(argv):
+    need = {k: opt(argv, f"--{k}") for k in ("id", "title", "name", "objective", "manifest", "person")}
+    miss = [k for k, v in need.items() if not v]
+    if miss:
+        die("recurring-create: missing " + ", ".join("--" + k for k in miss) + " (see --help)")
+    if len(need["name"]) > 40:
+        die("recurring-create: --name is the dashboard's short name, at most 40 characters")
+    doc = {"id": need["id"], "title": need["title"], "objective": need["objective"], "manifest": need["manifest"],
+           "person": need["person"], "by": "ponderer"}
+    if opt(argv, "--label"):
+        doc["label"] = opt(argv, "--label")
+    if "--dry-run" in argv:
+        print(json.dumps({"create": doc, "display": {"name": need["name"]}, "start": "--start" in argv}, ensure_ascii=False, indent=1))
+        return
+    base = service_url()
+    tid = urllib.parse.quote(need["id"])
+    st, out = http("POST", f"{base}/api/recurring", doc)
+    if st not in (200, 201):
+        die(f"signaller refused to create {need['id']} ({st}): {out.get('error')}")
+    print(f"created {need['id']}: {out.get('state')}, manifest {((out.get('manifest') or {}).get('ref'))}")
+    st, out = http("POST", f"{base}/api/recurring/{tid}/display", {"name": need["name"], "by": "ponderer"})
+    if st != 200:
+        die(f"signaller refused the display name ({st}): {out.get('error')}")
+    print(f"display name: {need['name']}")
+    if "--start" in argv:
+        st, out = http("POST", f"{base}/api/recurring/{tid}/run", {"on": True, "by": "ponderer", "reason": "started on the person's word (ponderer/launch)"})
+        if st != 200:
+            die(f"signaller refused to turn {need['id']} on ({st}): {out.get('error')}")
+        print(f"on: {out.get('effect') or out.get('phase_text')}")
+    print(f"task page: {base}/recurring/{need['id']}\ndashboard: {dashboard_url()}")
+
+
+def recurring_show(argv):
+    ids = [a for a in argv if not a.startswith("--")]
+    if not ids:
+        die("recurring-show <task id>")
+    base = service_url()
+    st, out = http("GET", f"{base}/api/recurring")
+    if st != 200:
+        die(f"signaller's task list cannot be read ({st}): {out.get('error')}")
+    t = next((x for x in out.get("tasks", []) if x.get("id") == ids[0]), None)
+    if not t:
+        die(f"{ids[0]} is not among signaller's recurring tasks: the dashboard does not show it")
+    if "--json" in argv:
+        print(json.dumps(t, ensure_ascii=False, indent=1))
+    else:
+        print(f"{t['id']} — {t.get('name') or t.get('title')} ({t.get('state')})")
+        print(f"manifest: {(t.get('manifest') or {}).get('ref')}")
+        print(f"now: {t.get('phase_text')}")
+        print(f"task page: {base}/recurring/{t['id']}\ndashboard: {dashboard_url()}")
+    if t.get("state") == "ended":
+        die(f"{ids[0]} has ended: the dashboard shows it only under Detail")
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+    elif argv[0] == "hand-over":
+        hand_over(argv[1:])
+    elif argv[0] == "show":
+        show(argv[1:])
+    elif argv[0] == "cycle-end":
+        cycle_end(argv[1:])
+    elif argv[0] == "recurring-create":
+        recurring_create(argv[1:])
+    elif argv[0] == "recurring-show":
+        recurring_show(argv[1:])
+    elif argv[0] == "url":
+        wf, run = run_ref(argv[1:])
+        print(f"{service_url()}/task/{PROJECT}/{wf}/{run}")
+    else:
+        die(f"unknown command {argv[0]}; see --help")
+
+
+if __name__ == "__main__":
+    main()

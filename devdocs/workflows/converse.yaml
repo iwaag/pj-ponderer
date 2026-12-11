@@ -7,6 +7,9 @@ intent: |-
   ponderer leading anything: answer from ponderer's records of past
   discussions, its evaluations and its pinned knowledge, or say what a
   discussion it would lead could settle.
+serves:
+  when: "One message of a person's conversation with ponderer to answer, act on, or start work from."
+  not: "Work asked outside the conversation: the project's other workflows."
 documentation:
   policy: custom
   plan: false
@@ -14,14 +17,14 @@ documentation:
   final: false
 execution:
   agent: ponderer-agent
-  profile: sonnet
+  profile: opus
   # A conversational turn uses the conversation lane.
   lane: conversation
-  guides: [agent/converse.md]
+  guides: [agent/converse.md, agent/manifest.md]
 # A turn serves one message of a conversation; it is never a request
-# topic's or a delegation's target (workflow_editor fix2).
+# topic's or a delegation's target.
 intake:
-  zulip: ""
+  requests: false
 repositories:
   project: {path: ., access: editable}
 nodes:
@@ -30,3 +33,4 @@ nodes:
     name: Talk
     description: Understand the message in its conversation and answer it from ponderer's records.
     repositories: []
+edges: []

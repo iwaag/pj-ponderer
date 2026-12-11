@@ -18,3 +18,6 @@ and the conversation's other members are addressed by the person.
   conversation.
 - Evaluations and changes to how ponderer conducts are `evaluate` runs, not
   this turn.
+- **A broad wish, or a long task asked for outright**: offer (or open) a
+  manifest drafting session in this conversation — `agent/manifest.md`. A
+  single concrete request keeps its usual route and question frequency.

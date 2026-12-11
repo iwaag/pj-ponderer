@@ -11,6 +11,10 @@ intent: |-
   will receive it — as recorded activities of this run's own graph, which
   starts with one decision, grows turn by turn as the discussion does, and
   rests between turns.
+serves:
+  when: "A discussion to be conducted from start to end: find what is known and missing, ask the participants who can supply it, follow commissioned work, conclude."
+  not: "Summarizing a finished discussion: synthesize. Judging how discussions went: evaluate."
+  needs: "What the requester wants from the discussion."
 documentation:
   policy: custom
   plan: false
@@ -18,11 +22,11 @@ documentation:
   final: false
 execution:
   agent: ponderer-agent
-  profile: sonnet
+  profile: opus
   # The conductor's turns use the conversation lane, so the discussion moves while
   # project work holds the default lane.
   lane: conversation
-  guides: [agent/conduct.md]
+  guides: [agent/conduct.md, agent/manifest.md]
 intake:
   zulip: requests
 repositories:

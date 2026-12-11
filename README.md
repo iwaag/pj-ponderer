@@ -1,7 +1,9 @@
 # ponderer
 
 ponderer is a project for installations of agdev (an agent-development system; WFE is its workflow
-engine). It **conducts discussions** between a person, the Front agent
+engine). It **receives a person's wishes** (in a conversation or as a request), works out what is
+wanted, carries a long one as a plan of record and hands pieces of it to the projects that can do
+them. It also **conducts discussions** between a person, the Front agent
 and project agents that have different missions and contexts, keeps their records, and learns from
 how they went. Released under CC0-1.0.
 
@@ -19,7 +21,20 @@ the installation it was developed in.
 - `synthesize`: turns one archived discussion into a source-linked `summary.md`.
 - `evaluate`: evaluates how discussions went, from their archives and run records, into `episodes/`,
   and, when the evidence calls for it, revises wedo-argue.
-- `freework`: a general-purpose run (talk, agree the graph, do the work).
+- `long-task` (a workflow): carries one wish that takes more than one piece of work, project or sitting:
+  records how the wish is read, proposes the first useful piece and the decision its result informs,
+  hands the actionable part to a scheduler (`tools/schedule`), answers routine questions and revises,
+  continues or ends the plan from each result. It assumes a scheduling project that registers recurring
+  tasks and delivers their signals ([`signaller`](https://github.com/iwaag/pj-signaller)) and an admitting
+  project ([`warden`](https://github.com/iwaag/pj-warden)); without them the plan can be written but not run.
+- `launch` (a workflow): starts a long task from a conversation as its own steps: wish, draft the
+  manifest, agree it with the person, register it, confirm (`agent/launch.md`, `agent/manifest.md`).
+- `tools/schedule` (needs Python 3 and `wfe`): hands a plan over to the scheduler, creates and shows
+  recurring tasks and ends a cycle (`--when-free` waits for a free moment); it needs that scheduling project.
+- `tools/knowledge` (needs Node.js): checks and looks up *orchestration cards* (what is known about an
+  execution profile, a kind of project or a recurring task) when a `wedo/wedo-orchestrate` submodule is
+  present. **This repository does not include those cards** (see below): `tools/knowledge` then says there
+  are none and exits normally, and the guides say to plan without them.
 - `tools/discussions` (needs Node.js): reads, validates and cites the archive, the episode index and
   the pinned wedo-argue findings (`tools/discussions --help`). It also works on an empty
   checkout; `list` shows nothing until archives exist.
@@ -36,7 +51,7 @@ roles can be wired to ponderer:
 | `conversation-archive` | WFE writes archived conversations into the checkout's `conversations/` and `discussions/` (created on first archive) |
 
 Because the repository has `devdocs/workflows/converse.yaml`, apply also lets ponderer take part in
-conversations.
+conversations; `agent/manifest.md` is how it offers a long task there.
 
 ## Summoning it
 
@@ -56,11 +71,11 @@ project's `project.yaml` has `id: ponderer`, which must equal the entry's `proje
 you have read; the plan pins an exact commit, never a branch.
 
 Two things the workflows assume of your installation, because the source does not state them as
-settings: the agent named in the workflows (`ponderer-agent`, profile `sonnet`) and the `lane:
+settings: the agent named in the workflows (`ponderer-agent`, profile `opus`) and the `lane:
 conversation` execution lane. Neither workflow pins a node; where the runs execute is your
 installation's choice.
 
-## The two submodules
+## The two submodules (and a third that is not here)
 
 - [`wedo/wedo-argue`](https://github.com/iwaag/wedo-argue): reusable findings about conducting and
   evaluating discussions (three so far). ponderer's agent reads them at the pinned commit; adopting a
@@ -69,11 +84,21 @@ installation's choice.
   subject (one topic so far), commissioned from an `archsage` project's `study` workflow, which your
   installation may not have.
 
-Both are small, rest on one development installation's trials and cite sources by reference; see their
+A third submodule, `wedo/wedo-orchestrate` (orchestration cards for execution profiles, kinds of
+project and recurring tasks), exists in the development installation and is **not published**: its
+cards are specific to that installation's hosts, models and projects. Without it nothing fails:
+`tools/knowledge` reports that there are no cards, `long-task` binds only the repository itself, the
+`curate` workflow (which revises the cards) is not included and no `repent` step is added. You may
+add a submodule of your own at that path with cards of the form `tools/knowledge --help` describes.
+
+The two submodules above are small, rest on one development installation's trials and cite sources by reference; see their
 READMEs for what is checked and what cannot be followed from outside.
 
 ## What it does not cover
 
+- `launch` and `long-task` depend on projects and conventions of the installation they were written in
+  (a scheduling project, an admitting project, a node catalog with a `repent` template); they have
+  not been run elsewhere. Read `agent/long-task.md` before relying on them.
 - It does not hold this project's own discussions, run records or evaluations: the public repository
   has none (`episodes/index.json` is empty). The guides and findings cite them (run ids, `argue p3`,
   `p4`, `ponderer@<commit>:episodes/…`); those references cannot be opened here and describe where
@@ -85,7 +110,11 @@ READMEs for what is checked and what cannot be followed from outside.
   `archsage`, `aghangout`) as they exist in the development installation; if yours lacks them, say so
   to your agents and adapt the guides.
 - Some guide text is Japanese on purpose (an overview and display titles are written in Japanese for the
-  readers it was made for); change that in `agent/conduct.md` if your readers differ.
+  readers it was made for); change that in `agent/conduct/` (overview, first-turn, new-topic,
+  human-review) if your readers differ. The `launch` and `long-task` guides (`agent/launch.md`,
+  `agent/manifest.md`) tell the agent to write to the person in Japanese and show Japanese example
+  phrases; they also point at one braindump of the owner's catalog (`note-20261201`) for how much may be
+  decided without asking; change both for your readers.
 - Nothing here has been run outside the installation it came from. Whether the guides produce good
   discussions elsewhere is untested.
 
@@ -94,9 +123,9 @@ READMEs for what is checked and what cannot be followed from outside.
 | Path | Holds |
 | --- | --- |
 | `project.yaml` | the project definition (`id: ponderer`), its intent, goals and the folders workflows bind |
-| `devdocs/workflows/` | `conduct`, `converse`, `synthesize`, `evaluate`, `freework` |
+| `devdocs/workflows/` | `conduct`, `converse`, `synthesize`, `evaluate`, `launch`, `long-task` |
 | `agent/` | ponderer-agent's guides |
-| `tools/` | `discussions` (a one-line launcher) and `discussions.ts` |
+| `tools/` | `discussions`, `knowledge` (one-line launchers with their `.ts`) and `schedule` |
 | `episodes/` | the (empty) comparison index and the form of an evaluation |
 | `wedo/wedo-argue`, `study/study-argue` | the knowledge submodules |
 
