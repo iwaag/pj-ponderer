@@ -4,3 +4,6 @@
 [submodule "wedo/wedo-argue"]
 	path = wedo/wedo-argue
 	url = ../wedo-argue.git
+[submodule "wedo/wedo-orchestrate"]
+	path = wedo/wedo-orchestrate
+	url = ../wedo-orchestrate.git

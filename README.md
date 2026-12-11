@@ -32,9 +32,11 @@ the installation it was developed in.
 - `tools/schedule` (needs Python 3 and `wfe`): hands a plan over to the scheduler, creates and shows
   recurring tasks and ends a cycle (`--when-free` waits for a free moment); it needs that scheduling project.
 - `tools/knowledge` (needs Node.js): checks and looks up *orchestration cards* (what is known about an
-  execution profile, a kind of project or a recurring task) when a `wedo/wedo-orchestrate` submodule is
-  present. **This repository does not include those cards** (see below): `tools/knowledge` then says there
-  are none and exits normally, and the guides say to plan without them.
+  execution profile, a kind of project or a recurring task) held in the `wedo/wedo-orchestrate` submodule.
+  `check --pins` additionally needs `tools/knowledge-pins.ts`, which this repository does not include (it
+  resolves profiles through one installation's executor); without it that option says so.
+- `curate` (a workflow): revises the orchestration cards once from material a request names (confirm, merge,
+  drop, keep within the budget) and moves this project's pin to the revision.
 - `tools/discussions` (needs Node.js): reads, validates and cites the archive, the episode index and
   the pinned wedo-argue findings (`tools/discussions --help`). It also works on an empty
   checkout; `list` shows nothing until archives exist.
@@ -75,7 +77,7 @@ settings: the agent named in the workflows (`ponderer-agent`, profile `opus`) an
 conversation` execution lane. Neither workflow pins a node; where the runs execute is your
 installation's choice.
 
-## The two submodules (and a third that is not here)
+## The three submodules
 
 - [`wedo/wedo-argue`](https://github.com/iwaag/wedo-argue): reusable findings about conducting and
   evaluating discussions (three so far). ponderer's agent reads them at the pinned commit; adopting a
@@ -83,16 +85,17 @@ installation's choice.
 - [`study/study-argue`](https://github.com/iwaag/study-argue): literature research on the same
   subject (one topic so far), commissioned from an `archsage` project's `study` workflow, which your
   installation may not have.
+- [`wedo/wedo-orchestrate`](https://github.com/iwaag/wedo-orchestrate): orchestration cards, one line
+  per observation about an execution profile (a model on a host), a kind of project or a recurring task,
+  that a `long-task` run reads before it writes a request for work. The published cards are the
+  development installation's, generalized: its hosts are described by kind, its projects by a short
+  description, and the reports they rest on are not published. They are a worked example of the form and a
+  handful of observations, not general facts; start your own cards in the same form.
 
-A third submodule, `wedo/wedo-orchestrate` (orchestration cards for execution profiles, kinds of
-project and recurring tasks), exists in the development installation and is **not published**: its
-cards are specific to that installation's hosts, models and projects. Without it nothing fails:
-`tools/knowledge` reports that there are no cards, `long-task` binds only the repository itself, the
-`curate` workflow (which revises the cards) is not included and no `repent` step is added. You may
-add a submodule of your own at that path with cards of the form `tools/knowledge --help` describes.
-
-The two submodules above are small, rest on one development installation's trials and cite sources by reference; see their
-READMEs for what is checked and what cannot be followed from outside.
+The knowledge submodules are small, rest on one development installation's trials and cite sources by
+reference; see their READMEs for what is checked and what cannot be followed from outside. The cards
+are optional at run time: if the submodule is absent `tools/knowledge` says there are no cards and
+exits normally, and the guides say to plan without them.
 
 ## What it does not cover
 
@@ -123,11 +126,11 @@ READMEs for what is checked and what cannot be followed from outside.
 | Path | Holds |
 | --- | --- |
 | `project.yaml` | the project definition (`id: ponderer`), its intent, goals and the folders workflows bind |
-| `devdocs/workflows/` | `conduct`, `converse`, `synthesize`, `evaluate`, `launch`, `long-task` |
+| `devdocs/workflows/` | `conduct`, `converse`, `synthesize`, `evaluate`, `launch`, `long-task`, `curate` |
 | `agent/` | ponderer-agent's guides |
 | `tools/` | `discussions`, `knowledge` (one-line launchers with their `.ts`) and `schedule` |
 | `episodes/` | the (empty) comparison index and the form of an evaluation |
-| `wedo/wedo-argue`, `study/study-argue` | the knowledge submodules |
+| `wedo/wedo-argue`, `study/study-argue`, `wedo/wedo-orchestrate` | the knowledge submodules |
 
 ## Citing
 

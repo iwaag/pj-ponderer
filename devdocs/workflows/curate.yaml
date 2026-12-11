@@ -1,0 +1,34 @@
+# Workflow definition (ag.workflow.v2). Edit here or in the workflow editor.
+schema: ag.workflow.v2
+id: curate
+name: Curate the orchestration cards
+intent: |-
+  Revise the orchestration cards of wedo-orchestrate once, from material a request names (the lines
+  long-task runs' repent nodes wrote, failure records, a task's reports, tools/knowledge usage): admit,
+  confirm, merge or drop each entry with its reason, keep the cards within their budget, and adopt the
+  revision by moving this project's pin. repent adds lines one run at a time; curate judges them over
+  many cycles.
+serves:
+  when: "At a task's pause or end, revise the orchestration cards (wedo/wedo-orchestrate) from what its cycles showed: the lines repent wrote, failure records, reports, tools/knowledge usage."
+  not: "Never inside a cycle of a task. The cards are the wedo/wedo-orchestrate submodule (a run reads them at this project's pin and integrates its change there before the pin moves). Not for facts about a host (WFE local context) or a project's own subject."
+  needs: "The material: a file or links with runs and evidence (for example devdocs/episodes/<episode>/pN/observations.md), the task and the cycles it covers."
+documentation:
+  policy: custom
+  plan: false
+  reports: false
+  final: true
+execution:
+  agent: ponderer-agent
+  profile: opus
+  guides: [agent/curate.md]
+intake:
+  requests: true
+repositories:
+  project: {path: ., access: editable}
+  wedo-orchestrate: {path: wedo/wedo-orchestrate, access: editable}
+nodes:
+  curate:
+    type: do
+    name: Curate the cards
+    description: Read the material and the cards at the pin, decide per entry and per item (admit, confirm, merge, drop, leave in the report) with the reason, edit the cards, run tools/knowledge check, commit wedo-orchestrate and move the pin in this project. The final report lists every line added, changed and removed with its reason and the cards' entry counts and bytes before and after.
+    repositories: [project, wedo-orchestrate]

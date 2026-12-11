@@ -27,6 +27,7 @@ intake:
   requests: true
 repositories:
   project: {path: ., access: editable}
+  wedo-orchestrate: {path: wedo/wedo-orchestrate, access: editable}
 nodes:
   understand:
     type: talk
@@ -37,6 +38,6 @@ nodes:
     type: do
     name: Plan the first useful piece
     description: Write the plan document for the first actionable piece (plan/1.json in the run folder), choose its recipient from what the projects' workflows serve (wfe workflows <project>), and hand it over (tools/schedule hand-over). Later possibilities stay proposals. The outcome names the view's link.
-    repositories: [project]
+    repositories: [project, wedo-orchestrate]
 edges:
   - {from: understand, to: plan}

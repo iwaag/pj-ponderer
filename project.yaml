@@ -15,7 +15,7 @@ goals:
 areas:
   discussions: {description: "One folder per discussion: manifest.json and transcript.jsonl (written only by WFE's archive writer) and summary.md (written by synthesize runs)"}
   episodes: {description: "Evaluations of discussions: index.json (ag.argue.episodes.v1, the comparison index) and one analysis per episode; conditions a record does not hold are listed as unknown"}
-  tools: {description: "tools/discussions: read, validate and cite the archive, the episode index and the pinned wedo-argue (deterministic; tools/discussions --help); tools/knowledge: check and look up orchestration cards when a wedo/wedo-orchestrate submodule is present, and say so when it is not (tools/knowledge --help)"}
+  tools: {description: "tools/discussions: read, validate and cite the archive, the episode index and the pinned wedo-argue (deterministic; tools/discussions --help); tools/knowledge: check and look up the orchestration cards of the pinned wedo-orchestrate (tools/knowledge --help)"}
 # Project guides (workflow_editor p13): every workflow inherits them.
 guides: [agent/guide.md]
 record:
