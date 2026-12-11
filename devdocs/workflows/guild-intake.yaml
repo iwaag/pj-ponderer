@@ -4,14 +4,14 @@ id: guild-intake
 name: Take a guild request
 intent: |-
   Take one guild request this site's owner accepted (submitted by the agguild service) and get it done the way
-  it deserves: answer a simple request directly; ask a workflow of an installed project that takes requests and bring back its actual result; or, when nothing installed fits and the owner allows it, propose a new
+  it deserves: answer a simple request directly; ask a workflow of an installed project that takes requests and bring back its actual result; or, when nothing installed fits, propose a new
   project, create it only after the owner approves that exact proposal, and have it do the work. The choice and
   its reason are recorded for the owner's page before any work, and the result comes back as a short summary
   with the files and links that make it usable, selected for the requester's Slack thread.
 serves:
   when: "A guild request accepted by this site's owner and submitted by the agguild service: decide between a direct answer, an installed project's workflow and a new project, and deliver the result."
   not: "A person's own wish brought to ponderer (converse, conduct, long-task). Requests that did not come through the guild service."
-  needs: "The approved request text as agguild submits it: the request, its thread, the approver, the owner's comment and whether a new project may be proposed."
+  needs: "The approved request text as agguild submits it: the request, its thread, the approver, and the owner's comment."
 documentation:
   policy: custom
   plan: false

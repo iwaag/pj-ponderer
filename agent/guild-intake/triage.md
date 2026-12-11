@@ -9,7 +9,7 @@ one route:
 | --- | --- |
 | `answer` | A question or a small piece of writing or reasoning you can answer well yourself, now, from the request alone. Most simple requests. |
 | `workflow` | A ready workflow of an installed project serves it (its `serves.when` fits and you can give what it `needs`). Prefer it over doing a project's work yourself. |
-| `new-project` | Only if request.md says a new project may be proposed, `wfe workflows summoner` lists `create` as ready, no installed workflow serves it, and the work is substantial and recurring enough that a project of its own is genuinely useful. Otherwise answer what you can and say what is out of reach. |
+| `new-project` | Only if `wfe workflows summoner` lists `create` as ready, no installed workflow serves it, and the work is substantial and recurring enough that a project of its own is genuinely useful. Otherwise answer what you can and say what is out of reach. |
 
 Write `<run folder>/route.json` at once — the owner's page shows it as soon as it exists:
 
