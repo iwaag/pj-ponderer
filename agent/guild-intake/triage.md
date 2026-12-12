@@ -11,6 +11,10 @@ one route:
 | `workflow` | A ready workflow of an installed project serves it (its `serves.when` fits and you can give what it `needs`). Prefer it over doing a project's work yourself. |
 | `new-project` | Only if `wfe workflows summoner` lists `create` as ready, no installed workflow serves it, and the work is substantial and recurring enough that a project of its own is genuinely useful. Otherwise answer what you can and say what is out of reach. |
 
+When request.md lists approved input files, run `tools/guild inputs <run>` first and read what the request
+needs from them before choosing: the details are often in the ZIP, not in the text. A workflow you choose must
+be able to work from files it fetches itself (see work.md).
+
 Write `<run folder>/route.json` at once — the owner's page shows it as soon as it exists:
 
 ```json

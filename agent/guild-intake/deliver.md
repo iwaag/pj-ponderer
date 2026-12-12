@@ -22,6 +22,13 @@ Copy the selected deliverables into the run folder (`files/…`) and write
   the summary that delivery waits for a destination agreed in the thread, and ask the owner; do not publish
   anything publicly on your own (a public release goes through the ordinary publication process,
   `publisher/publish`, when the owner chooses it).
+- **Nothing of the input goes back.** No approved input file, no part of its archive as it came, no URL of
+  this site's guild service and no work-folder path in the summary, the files, the bundles or the links. A
+  derived result (a converted, corrected or analysed version) is the deliverable; when it must come back as an
+  archive, name its files in one bundle.
+- **A guest's request** gets the summary, the links and the files exactly as written here, and nothing else:
+  no failure text or run detail reaches the guest. Write the summary so that it stands alone, and when the work
+  could not be done, say in it plainly what is missing.
 - An answer in text only is a complete result: `files`, `bundles` and `links` may be empty.
 
 Also write the summary to `guild-report.md` in the run folder, attach both
